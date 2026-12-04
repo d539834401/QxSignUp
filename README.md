@@ -19,6 +19,7 @@
 | 中国移动全国版 App 签到有礼（待实机验证） | [`cmcc_signin.js`](./cmcc_signin.js) | [`cmcc_signin.conf`](./cmcc_signin.conf) |
 | 中国移动 App「7日打卡分百万」全自动打卡与抽奖（待实机验证） | [`cmcc_qd7_signin.js`](./cmcc_qd7_signin.js) | [`cmcc_qd7_signin.conf`](./cmcc_qd7_signin.conf) |
 | 中国移动 App「7日打卡分百万」提醒（无凭据手工版） | [`cmcc_qd7_reminder.js`](./cmcc_qd7_reminder.js) | [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) |
+| 江苏移动「每日签到（act2510）」全自动签到（待实机验证） | [`cmcc_js_signin.js`](./cmcc_js_signin.js) | [`cmcc_js_signin.conf`](./cmcc_js_signin.conf) |
 | 顺丰速运 App / 微信小程序每日签到（待实机验证） | [`sfexpress_signin.js`](./sfexpress_signin.js) | [`sfexpress_signin.conf`](./sfexpress_signin.conf) |
 
 ## 通用安装方法
@@ -106,6 +107,28 @@ Cookie 和登录链接分别存入本机 `$prefs` 的 `sfexpress_signin_profile_
 如果不希望开启 MitM 或保存冷启动模板，可改用纯提醒版 [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf)。将其中的任务行合并到 QuanX 的 `[task_local]`，开启 QuanX 通知并手动运行一次。任务每天按设备本地时间 **20:35** 提醒。点通知打开官方活动页，也可从中国移动 App 的「网龄 → 瓜分百万」进入，由活动页完成打卡。任务在本期活动结束后停止提醒，截止日期为 **2026 年 12 月 31 日**（北京时间）。
 
 单账号可选用状态确认。启用配置中的响应规则和 MitM 域名后，脚本读到官方返回的当天打卡记录便静默，本机只保存确认日期。仅使用提醒时无需开启重写或 MitM。已通过离线模拟检查，iPhone 实机待验证。
+
+## 江苏移动「每日签到（act2510）」全自动签到
+
+面向江苏移动号码（`prov=250`）的中国移动 App「每日签到（`act2510`）」全自动 Quantumult X 单文件脚本，自动完成每日签到领流量值、附带领取服务端明确提示的多天签到抽奖与周末礼，并汇报限时挑战进度。纯 JS 内建 AES-128-CBC 与 MD5，不依赖 Node.js、青龙、BoxJS 或外部服务。
+
+1. **凭据获取（三选一，抓一次即可长期自动换票）**：
+   - **已配置 [`cmcc_signin.js`](./cmcc_signin.js) 或 [`cmcc_qd7_signin.js`](./cmcc_qd7_signin.js) 的用户**：无需再次抓包，只需将 [`cmcc_js_signin.conf`](./cmcc_js_signin.conf) 的 `[task_local]` 合并到 QX 配置即可，脚本会自动只读复用本机 `cmcc_qd7_profile_v1` 或 `cmcc_signin_profile_v1` 中的冷启动模板。
+   - **单独使用本脚本**：合并 [`cmcc_js_signin.conf`](./cmcc_js_signin.conf) 的 `[rewrite_local]`、`[task_local]` 和 `[mitm]` 三段（仅需解密 `client.app.coc.10086.cn`），开启重写与 MitM 并信任证书后，**完全关闭并重新打开中国移动 App**。收到 **“参数获取完整 ✅”** 通知后关闭 `[rewrite_local]` 抓取规则，保留定时任务并手动运行测试。
+   - **手动导入模板**：也可在 QX 持久化数据中填写 `cmcc_js_mint_json`（明文冷启动模板 JSON 或含 `"mint"` 键的对象），优先级为 `cmcc_js_mint_json` > `cmcc_js_profile_v1` > `cmcc_qd7_profile_v1` > `cmcc_signin_profile_v1`。
+2. **三层会话复用与无微博跳转签到机制**：
+   - 采用三层降级会话复用：优先复用江苏移动 `nact` 活动会话（20 分钟缓存）→ 过期后复用中国移动 App 网关会话（12 小时缓存）直接调用 `getBigNetToken(sourceid="039014")` 换取大网票据 `jtToken` 再调 `jtTokenLogin` → 仅在网关会话失效时触发受频控保护的 `autoLogin` 现签（最小间隔 10 分钟、每日最多 3 次、风险码自动静默、瞬时故障重试并回滚额度）。
+   - 签到流程先调用 `initIndexPage` 查状态，未签时提交一次 `doSign`，再调用 `initIndexPage` 复核 `isSignToday` 作为唯一成功判据；提交超时或 5xx 绝不盲目重发。实测抓包确认发奖在 `doSign` 返回时即已完成，页面随后跳转微博仅属静态 URL Scheme 拉活导流，脚本无需模拟微博侧任何请求。
+   - 签到确认后，仅当服务端明确标示 `isHasMulti` 或 `isShowWeekendGift` 时自动领取多天抽奖或周末礼；随后通过 `doGetAllPrize` 检查待领满签奖品（`type="5"`）并调用 `doReceiveFullSign` 代领。按官方加赠规则，**默认开启等待满额加赠策略**：当月满签或每月 1 日暂留不领，待**次月 2 日及以后自动领取以拿满最高 +188MB 额外加赠流量**（关闭等待策略时也会自动避开每月 1 日 0:00–12:00 禁领时段）。上述附加权益异常均不覆盖已确认的每日签到结果；另附带只读查询限时挑战楼层（`initChallengeFloor`）。流量值提取（每月 1–21 日）仍建议按需在 App 活动页操作。
+3. **定时策略与本机开关（`$prefs`）**：
+   - 默认每天设备本地时间 **08:47** 主班执行、**20:47** 兜底补跑（与全国版 08:23、7日打卡 08:35/20:35 错开 ≥12 分钟，避开网关 10 分钟限频窗口），日期按北京时间判定；当天完成后零请求、零通知静默跳过。
+   - `cmcc_js_bonus`：设为 `false` 或 `0` 关闭多天抽奖与周末礼自动领取。
+   - `cmcc_js_full_sign`：设为 `false` 或 `0` 关闭满签领奖自动查询与代领。
+   - `cmcc_js_full_sign_wait_bonus`：设为 `false` 或 `0` 关闭等待次月 2 日满额加赠策略（改为满足接口时间即领，仍自动避开 1 日 0–12 点）。
+   - `cmcc_js_skip_if_done`：设为 `false` 或 `0` 关闭当日已完成零请求跳过（强制重新查询）。
+   - 本机数据保存在 `cmcc_js_profile_v1` 与 `cmcc_js_state_v1`，请勿公开。请求仅发往 `client.app.coc.10086.cn` 与 `wap.js.10086.cn`，关闭自动跳转与自动 Cookie 管理，建议 QX build 934 或更新版本。
+
+**验证范围：15 项离线模拟 QX 与密码学测试（含与真实抓包一致的 AES-CBC / MD5 / `t=MD5(Cookie)` / `mywaytoopen` 校验、三层会话降级、满签加赠时机控制、三道风控闸门及脱敏断言），尚未在 iPhone 真实账号实机验证。** 测试：`node --test tests/cmcc_js_signin.test.js`。
 
 ## 未来荟每日签到
 
