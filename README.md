@@ -17,7 +17,8 @@
 | 华住会 App/微信小程序每日签到 | [`huazhu_signin.js`](./huazhu_signin.js) | [`huazhu_signin.conf`](./huazhu_signin.conf) |
 | 小黑盒 iOS App 每日签到（待实机验证） | [`heybox_signin.js`](./heybox_signin.js) | [`heybox_signin.conf`](./heybox_signin.conf) |
 | 中国移动全国版 App 签到有礼（待实机验证） | [`cmcc_signin.js`](./cmcc_signin.js) | [`cmcc_signin.conf`](./cmcc_signin.conf) |
-| 中国移动 App「7日打卡分百万」提醒 | [`cmcc_qd7_reminder.js`](./cmcc_qd7_reminder.js) | [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) |
+| 中国移动 App「7日打卡分百万」全自动打卡与抽奖（待实机验证） | [`cmcc_qd7_signin.js`](./cmcc_qd7_signin.js) | [`cmcc_qd7_signin.conf`](./cmcc_qd7_signin.conf) |
+| 中国移动 App「7日打卡分百万」提醒（无凭据手工版） | [`cmcc_qd7_reminder.js`](./cmcc_qd7_reminder.js) | [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) |
 | 顺丰速运 App / 微信小程序每日签到（待实机验证） | [`sfexpress_signin.js`](./sfexpress_signin.js) | [`sfexpress_signin.conf`](./sfexpress_signin.conf) |
 
 ## 通用安装方法
@@ -77,9 +78,32 @@ Cookie 和登录链接分别存入本机 `$prefs` 的 `sfexpress_signin_profile_
 
 2026-11-05 选型记录：该仓库 10 月 26–30 日仍有会话恢复修复；原 `yupaiLy/cmcc-auto-checkin` 已归档，`1009394958/10086-checkin` 简介已标记“用不了”。`curtinp118/Scripthub` 虽有原生 QX 版本，但移动脚本最近修改为 5 月 31 日，采用短期活动 Cookie，不能仅凭整库近期更新判断长期可用。
 
-## 中国移动 App 七日打卡提醒
+## 中国移动 App「7日打卡分百万」全自动打卡与抽奖
 
-将 [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) 中的任务行合并到 QuanX 的 `[task_local]`，开启 QuanX 通知并手动运行一次。任务每天按设备本地时间 **20:35** 提醒。点通知打开官方活动页，也可从中国移动 App 的「网龄 → 瓜分百万」进入，由活动页完成打卡。任务在本期活动结束后停止提醒，截止日期为 **2026 年 12 月 31 日**（北京时间）。
+面向中国移动 App「7日打卡分百万」活动的全自动 Quantumult X 单文件脚本，自动完成每日打卡、每日分享任务（+1 次抽奖）和每日最多 2 次夺宝抽奖。纯 JS 内建 AES-128-CBC、AES-128-ECB、RSA-2048（PKCS#1 v1.5）与 MD5，不依赖 Node.js、青龙、BoxJS 或外部加密服务。
+
+1. **凭据获取（三选一，抓一次即可长期自动换票）**：
+   - **已配置 [`cmcc_signin.js`](./cmcc_signin.js) 的用户**：无需再次抓包，只需把 [`cmcc_qd7_signin.conf`](./cmcc_qd7_signin.conf) 的 `[task_local]` 合并到 QX 配置即可。脚本会自动只读复用本机 `cmcc_signin_profile_v1` 中的冷启动模板，并优先尝试复用其已有 `UID` 换票。
+   - **单独使用本脚本**：合并 [`cmcc_qd7_signin.conf`](./cmcc_qd7_signin.conf) 的 `[rewrite_local]`、`[task_local]` 和 `[mitm]` 三段（仅需解密 `client.app.coc.10086.cn`，无需解密活动页域名），开启重写和 MitM 后**完全关闭并重新打开中国移动 App**。收到 **“参数获取完整 ✅”** 通知后关闭 `[rewrite_local]` 抓取规则，保留定时任务并手动运行测试。
+   - **手动导入青龙模板**：也可在 QX 持久化数据中直接填写 `cmcc_qd7_mint_json`（粘贴青龙 `QD7_ACCOUNTS` 的 `mint` 明文 JSON 对象或含 `"mint"` 键的包装对象），优先级为 `cmcc_qd7_mint_json` > `cmcc_qd7_profile_v1` > `cmcc_signin_profile_v1`。
+2. **长期自动换票与打卡机制**：
+   - 活动接口鉴权 Cookie `User-Token` 仅 30 分钟有效，活动页抓包的 `loginCheck` 密文约 24 小时失效。本脚本改为使用一次性保存的 App 冷启动 `autoLogin` 模板自动现签拿 `UID`，再本地随机生成 AES-128 密钥并以 AES-128-ECB + RSA-2048（PKCS#1 v1.5）调用 `POST /coc/user/loginCheck`（`verifyType=3`）实时换取新 `User-Token`（本机缓存 20 分钟；同账号已有新鲜 `UID` 时优先直接换票，减少网关现签次数）。
+   - 打卡走明文 `POST /coc/activities/prize/templatePrize` 接口（自动按网龄等级分流：V4/V5 使用 `2125475757811294208`，V0–V3 或未知等级使用 `2125483965567111168`），绕开 `clockIn` 接口的 WASM/deviceToken 校验；打卡是否生效**唯一以复核查询 `consecutiveClockInQuery` 返回的 `clockInDateList` 为准**，提交超时或 5xx 绝不盲目重发。
+   - 打卡确认后查询 `drawDayNum`，若服务端提示 `shareTaskDone=false` 则自动完成每日分享任务后重查真实次数，再执行每日最多 2 次抽奖并查询订单列表补全奖品名称。
+3. **定时策略与防风控保护**：
+   - 默认每天设备本地时间 **08:35** 主班执行、**20:35** 兜底补跑，日期按北京时间判定。当天打卡与抽奖均已确认完成后，后续运行**零请求、零通知**静默跳过。
+   - App 网关现签内建三道防风控闸门：最小间隔 10 分钟、每日最多 3 次、风险码自动静默（`233031` 静默 10 分钟、`214100` 静默 2 小时、`214103` 跨日静默 24 小时）。通道临时关闭（`213245`）、运营商网络绑定（`110001`）与网关瞬时故障均不误判为模板失效；网关瞬时故障最多重试 2 次，全部失败自动回滚当日现签配额。
+4. **可选本机持久化开关（`$prefs`）与存储键**：
+   - `cmcc_qd7_clockin`：设为 `false` 或 `0` 关闭打卡（仅查状态与抽奖，且不标记今日已完成）。
+   - `cmcc_qd7_draw`：设为 `false` 或 `0` 关闭抽奖（仅打卡）。
+   - `cmcc_qd7_skip_if_done`：设为 `false` 或 `0` 关闭当日已完成零请求跳过（强制重新查询）。
+   - 本机数据保存在 `cmcc_qd7_profile_v1`（冷启动模板）与 `cmcc_qd7_state_v1`（当日进度、会话缓存与现签限频记录），请勿公开这两个键。请求仅发往 `client.app.coc.10086.cn` 与 `dev.coc.10086.cn`，关闭自动跳转与自动 Cookie 管理，建议 QX build 934 或更新版本。
+
+协议与接口契约参考 [`2263075977/qinglong @ d3450703`](https://github.com/2263075977/qinglong/blob/d3450703535500af6a5d956f4bcd1f95fe220ec9/zgyd/qd7.js)，独立重写为 Quantumult X 单文件异步实现。**验证范围：27 项离线模拟 QX 与密码学测试（含 AES-CBC/ECB、RSA-2048 PKCS#1 v1.5、三道风控闸门及全链路端到端），尚未在 iPhone 真实账号实机验证。** 测试：`node --test tests/cmcc_qd7_signin.test.js`。
+
+## 中国移动 App 七日打卡提醒（无凭据手工版）
+
+如果不希望开启 MitM 或保存冷启动模板，可改用纯提醒版 [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf)。将其中的任务行合并到 QuanX 的 `[task_local]`，开启 QuanX 通知并手动运行一次。任务每天按设备本地时间 **20:35** 提醒。点通知打开官方活动页，也可从中国移动 App 的「网龄 → 瓜分百万」进入，由活动页完成打卡。任务在本期活动结束后停止提醒，截止日期为 **2026 年 12 月 31 日**（北京时间）。
 
 单账号可选用状态确认。启用配置中的响应规则和 MitM 域名后，脚本读到官方返回的当天打卡记录便静默，本机只保存确认日期。仅使用提醒时无需开启重写或 MitM。已通过离线模拟检查，iPhone 实机待验证。
 
