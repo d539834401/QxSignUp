@@ -17,6 +17,7 @@
 | 华住会 App/微信小程序每日签到 | [`huazhu_signin.js`](./huazhu_signin.js) | [`huazhu_signin.conf`](./huazhu_signin.conf) |
 | 小黑盒 iOS App 每日签到（待实机验证） | [`heybox_signin.js`](./heybox_signin.js) | [`heybox_signin.conf`](./heybox_signin.conf) |
 | 中国移动全国版 App 签到有礼（待实机验证） | [`cmcc_signin.js`](./cmcc_signin.js) | [`cmcc_signin.conf`](./cmcc_signin.conf) |
+| 中国移动 App「7日打卡分百万」提醒 | [`cmcc_qd7_reminder.js`](./cmcc_qd7_reminder.js) | [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) |
 | 顺丰速运 App / 微信小程序每日签到（待实机验证） | [`sfexpress_signin.js`](./sfexpress_signin.js) | [`sfexpress_signin.conf`](./sfexpress_signin.conf) |
 
 ## 通用安装方法
@@ -75,6 +76,12 @@ Cookie 和登录链接分别存入本机 `$prefs` 的 `sfexpress_signin_profile_
 接口资料参考 [`mli84/cmcc-auto-checkin @ a34f305e`](https://github.com/mli84/cmcc-auto-checkin/tree/a34f305eeb83b1327444f56fce434276e2c6d98c) 的 `cmcc_sign.py`、`cmcc_session.py`。本实现独立编写 JavaScript 请求、状态核验和密码学逻辑，不复制上游 Python 源码。测试：`node --test tests/cmcc_signin.test.js`。
 
 2026-11-05 选型记录：该仓库 10 月 26–30 日仍有会话恢复修复；原 `yupaiLy/cmcc-auto-checkin` 已归档，`1009394958/10086-checkin` 简介已标记“用不了”。`curtinp118/Scripthub` 虽有原生 QX 版本，但移动脚本最近修改为 5 月 31 日，采用短期活动 Cookie，不能仅凭整库近期更新判断长期可用。
+
+## 中国移动 App 七日打卡提醒
+
+将 [`cmcc_qd7_reminder.conf`](./cmcc_qd7_reminder.conf) 中的任务行合并到 QuanX 的 `[task_local]`，开启 QuanX 通知并手动运行一次。任务每天按设备本地时间 **20:35** 提醒。点通知打开官方活动页，也可从中国移动 App 的「网龄 → 瓜分百万」进入，由活动页完成打卡。任务在本期活动结束后停止提醒，截止日期为 **2026 年 12 月 31 日**（北京时间）。
+
+单账号可选用状态确认。启用配置中的响应规则和 MitM 域名后，脚本读到官方返回的当天打卡记录便静默，本机只保存确认日期。仅使用提醒时无需开启重写或 MitM。已通过离线模拟检查，iPhone 实机待验证。
 
 ## 未来荟每日签到
 
